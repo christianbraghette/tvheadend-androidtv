@@ -16,7 +16,7 @@ import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 
 /**
- * The player's renderers, with three changes to Media3's defaults:
+ * The player's renderers, with four changes to Media3's defaults:
  * - No FFmpeg video renderer: it is Media3's ExperimentalFfmpegVideoRenderer ("not yet
  *   functional") and would be software decoding anyway, too slow for broadcast HD. FFmpeg stays for
  *   audio (MP2/AC3/E-AC3). Video the device's decoders (hardware, or Android's software ones via
@@ -25,6 +25,7 @@ import androidx.media3.exoplayer.video.VideoRendererEventListener
  *   and reusing it: a reused Amlogic decoder got stuck in a "resolution changing" state after the
  *   first zap and logged ~40 errors/s for as long as the channel played. Only a change of picture
  *   aspect alone (4:3 <-> 16:9 mid-programme) keeps the running decoder.
+ * - No decoder fallback for video (see the builder below); audio keeps it.
  * - The audio sink comes from [AudioOutput].
  */
 @OptIn(UnstableApi::class)
@@ -54,7 +55,11 @@ class PlaybackRenderersFactory(
             .setCodecAdapterFactory(codecAdapterFactory)
             .setMediaCodecSelector(mediaCodecSelector)
             .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
-            .setEnableDecoderFallback(enableDecoderFallback)
+            // Never fall back to another video decoder: when the hardware one can't be opened (seen
+            // on the user's TV after Rai 3's regional switch), the next one is Android's software
+            // decoder, which plays 1080i blocky and smeared on every channel until a reboot.
+            // TvhSession retries the hardware one instead.
+            .setEnableDecoderFallback(false)
             .setEventHandler(eventHandler)
             .setEventListener(eventListener)
             .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)

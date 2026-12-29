@@ -145,6 +145,7 @@ class TvhSession(
     private var currentChannelUri: Uri? = null
     private var currentChannelUuid: String? = null
     private var retries = 0
+    private var decoderRetries = 0
 
     // Start of playback: the TV app's loading screen (and our shutter) stay up until the sound
     // plays and a video frame timed against it is shown, so the picture never appears frozen or
@@ -197,6 +198,7 @@ class TvhSession(
         currentChannelUri = channelUri
         currentChannelUuid = uuid
         retries = 0
+        decoderRetries = 0
         trackMenu.dualMonoSecond = false
         showStatus(null)
         handler.removeCallbacksAndMessages(null)
@@ -499,6 +501,7 @@ class TvhSession(
                     }
                 }
                 retries = 0
+                decoderRetries = 0
                 showStatus(null)
                 val tracks = player.currentTracks
                 val videoGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
@@ -562,6 +565,16 @@ class TvhSession(
             play(uuid)
             return
         }
+        // The hardware video decoder couldn't be opened (video decoder fallback is off, see
+        // PlaybackRenderersFactory): typically the previous one isn't freed yet. The failed player
+        // has released its decoders; wait longer each time and open the hardware one again.
+        if (error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED && decoderRetries < DECODER_RETRY_DELAYS_MS.size) {
+            val delay = DECODER_RETRY_DELAYS_MS[decoderRetries++]
+            Log.w(TAG, "Video decoder couldn't be opened (${error.cause?.message}): retry $decoderRetries in $delay ms")
+            notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_UNKNOWN)
+            handler.postDelayed({ if (uuid == currentChannelUuid) play(uuid) }, delay)
+            return
+        }
         Log.w(TAG, "Playback error: ${error.errorCodeName}", error)
         // tvheadend answers an HTTP stream request it can't serve (no free tuner, ...) with 503.
         val httpCode = causes(error).filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
@@ -623,6 +636,7 @@ class TvhSession(
         const val TAG = "TvhSession"
         const val MAX_RETRIES = 3
         const val RETRY_DELAY_MS = 2000L
+        val DECODER_RETRY_DELAYS_MS = longArrayOf(500, 1000, 2000, 4000, 8000)
         const val SURFACE_RESTORE_DELAY_MS = 1000L
         const val REVEAL_TIMEOUT_MS = 2000L
         const val BUFFERING_NOTIFY_DELAY_MS = 1000L

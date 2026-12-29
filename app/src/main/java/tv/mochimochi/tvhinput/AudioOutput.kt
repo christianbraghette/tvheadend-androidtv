@@ -55,11 +55,12 @@ class AudioOutput(private val context: Context) {
 
     /** The player's audio sink: refuses undecoded audio unless [passthrough] is on. */
     fun buildSink(enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink {
-        val sink = DefaultAudioSink.Builder(context)
-            .setEnableFloatOutput(enableFloatOutput)
-            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .setAudioProcessors(arrayOf(dualMono))
-            .build()
+        val sink = AudioSyncSink.build(
+            DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf(dualMono))
+        )
         return object : ForwardingAudioSink(sink) {
             override fun getFormatSupport(format: Format): Int =
                 if (format.sampleMimeType != MimeTypes.AUDIO_RAW && !passthrough) AudioSink.SINK_FORMAT_UNSUPPORTED
